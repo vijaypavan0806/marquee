@@ -289,8 +289,13 @@ class H(BaseHTTPRequestHandler):
             return
         return rows(c, "SELECT m.id,m.body,m.ts,m.sender,u.name FROM msgs m JOIN users u ON u.id=m.sender WHERE conv=? AND m.id>? ORDER BY m.id LIMIT 300", (conv, int(q.get("after", ["0"])[0])))
 
+
 if __name__ == "__main__":
     seed()
-    port = int(os.environ.get("PORT", "8000"))
-    print(f"Marquee running on http://127.0.0.1:{port}")
-    ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+
+    port = int(os.environ.get("PORT", "10000"))
+
+    print(f"Marquee running on http://0.0.0.0:{port}")
+
+    ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
+
