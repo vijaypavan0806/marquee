@@ -1,0 +1,109 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marquee</title>
+<style>
+:root{--bg:#f6f1e7;--ink:#1d1b16;--card:#fffdf8;--line:#ddd3bf;--acc:#b4381f;--mut:#76705f;--ok:#2f6b3f}
+@media(prefers-color-scheme:dark){:root{--bg:#17150f;--ink:#f1ead8;--card:#221f17;--line:#3a352a;--acc:#e8704f;--mut:#a39b84;--ok:#6fbf84}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:.2em 0}a{color:var(--acc)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:2px solid var(--ink);flex-wrap:wrap}
+.logo{font:700 26px Georgia,serif;letter-spacing:.04em}.logo b{color:var(--acc)}
+nav{display:flex;gap:4px;flex:1;flex-wrap:wrap}nav button{border:0;background:none;color:var(--ink);padding:6px 12px;font:inherit;cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{border-color:var(--acc);font-weight:700}main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin:0 0 12px}
+input,select,textarea,button.b{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 9px;max-width:100%}
+textarea{width:100%;min-height:90px}button.b{background:var(--ink);color:var(--bg);cursor:pointer;border-color:var(--ink)}button.b.g{background:none;color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.grow{flex:1;min-width:140px}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.over{color:var(--acc);font-weight:700}.mut{color:var(--mut)}.msgs{height:340px;overflow:auto;border:1px solid var(--line);border-radius:4px;padding:8px;background:var(--bg)}
+.m{margin:4px 0;max-width:80%;padding:6px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line)}.m.me{margin-left:auto;background:var(--ink);color:var(--bg)}
+.m small{display:block;opacity:.65;font-size:11px}.err{color:var(--acc)}.login{max-width:340px;margin:12vh auto}
+.c-Task{border-left:5px solid #c0392b}.c-Topic{border-left:5px solid #2471a3}.c-Meeting{border-left:5px solid #8e44ad}.c-Personal{border-left:5px solid #27ae60}
+</style></head><body><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);let ME=null,TAB="Home",POLL=null;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path,method="GET",body){const r=await fetch("/api/"+path,{method,headers:{"Content-Type":"application/json","X-Requested-With":"marquee"},body:body?JSON.stringify(body):undefined});
+ const j=r.headers.get("content-type")?.includes("json")?await r.json():{};if(!r.ok){if(r.status===401&&path!=="login"&&path!=="me")init();throw new Error(j.error||"Error")}return j}
+const act=async(fn,reload)=>{try{await fn();if(reload)show()}catch(e){alert(e.message)}};
+const v=id=>document.getElementById(id).value;
+const today=()=>new Date().toISOString().slice(0,10);
+const TUTOR=()=>ME.role!=="student";
+async function init(){clearInterval(POLL);try{ME=await api("me")}catch{return loginView()}shell()}
+function loginView(){$("#app").innerHTML=`<div class="card login"><div class="logo">MAR<b>QUEE</b></div><p class="mut">Placement preparation, daily.</p>
+<div class="row"><input id="em" class="grow" placeholder="Email" autocomplete="username"></div><div class="row"><input id="pw" type="password" class="grow" placeholder="Password" autocomplete="current-password"></div>
+<button class="b" id="go">Sign in</button> <span class="err" id="le"></span></div>`;
+ const go=async()=>{try{await api("login","POST",{email:v("em"),password:v("pw")});init()}catch(e){$("#le").textContent=e.message}};$("#go").onclick=go;$("#pw").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}}}
+function shell(){const tabs=TUTOR()?["Home","Students","Calendar","Tasks","Notes","Chat","Material"]:["Home","Calendar","Notes","Tasks","Chat","Material"];
+ $("#app").innerHTML=`<header><div class="logo">MAR<b>QUEE</b></div><nav>${tabs.map(t=>`<button data-t="${t}">${t}</button>`).join("")}</nav>
+ <button class="b g" id="pf">${esc(ME.name)} ▾</button></header><main id="main"></main>`;
+ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{TAB=b.dataset.t;show()});$("#pf").onclick=()=>{TAB="Profile";show()};show()}
+async function show(){clearInterval(POLL);document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===TAB));
+ try{$("#main").innerHTML=await VIEWS[TAB]();(AFTER[TAB]||(()=>{}))()}catch(e){$("#main").innerHTML=`<p class="err">${esc(e.message)}</p>`}}
+const VIEWS={},AFTER={};
+function taskRow(t){const st=t.overdue?`<span class="over">OVERDUE</span>`:`<span class="tag">${esc(t.status)}</span>`;
+ return `<div class="card"><div class="row"><b class="grow">${esc(t.title)}</b>${st}</div><div class="mut">${esc(t.type)} · due ${esc(t.deadline)}${TUTOR()?" · "+esc(t.student):""}</div>
+ ${t.descr?`<p>${esc(t.descr)}</p>`:""}${t.link?`<a href="${esc(t.link)}" target="_blank" rel="noopener">Open link</a>`:""}
+ ${t.runtime!=null||t.memory!=null?`<p class="mut">Runtime beats ${t.runtime??"–"}% · Memory beats ${t.memory??"–"}%</p>`:""}${t.answer?`<pre style="white-space:pre-wrap">${esc(t.answer)}</pre>`:""}
+ ${t.tutor_comment?`<p><b>Tutor:</b> ${esc(t.tutor_comment)}</p>`:""}${t.ai_comment?`<p><b>AI:</b> ${esc(t.ai_comment)}</p>`:""}
+ ${TUTOR()?`<div class="row"><input class="grow" id="tc${t.id}" placeholder="Comment" value="${esc(t.tutor_comment)}"><button class="b g" onclick="act(()=>api('tasks/${t.id}/feedback','POST',{comment:v('tc${t.id}')}),1)">Save comment</button>
+ <button class="b" onclick="act(()=>api('tasks/${t.id}/feedback','POST',{comment:v('tc${t.id}'),complete:1}),1)">Mark complete</button></div>`
+ :t.status==="Completed"?"":`<div class="row">${t.type==="LeetCode"?`<input id="rt${t.id}" placeholder="Runtime beats %" size="14"><input id="mm${t.id}" placeholder="Memory beats %" size="14">`:""}
+ <input class="grow" id="an${t.id}" placeholder="Notes / solution link"><button class="b" onclick="act(()=>api('tasks/${t.id}/submit','POST',{runtime:${t.type==="LeetCode"?`v('rt${t.id}')`:"null"},memory:${t.type==="LeetCode"?`v('mm${t.id}')`:"null"},answer:v('an${t.id}')}),1)">Finish / Request review</button>
+ ${t.status==="Assigned"?`<button class="b g" onclick="act(()=>api('tasks/${t.id}/start','POST',{}),1)">Start</button>`:""}</div>`}</div>`}
+VIEWS.Home=async()=>{const tp=await api("topics");const tl=TUTOR()?await api("overview"):null;const tk=await api("tasks");
+ const pend=tk.filter(t=>t.status!=="Completed").length;
+ let h=`<h2>Hello, ${esc(ME.name.split(" ")[0])}</h2>`;
+ if(tl)h+=`<div class="row"><div class="card grow"><h3>${tl.students}</h3>students</div><div class="card grow"><h3>${tl.pending}</h3>reviews pending</div><div class="card grow"><h3 class="${tl.overdue?"over":""}">${tl.overdue}</h3>overdue</div></div>`;
+ else h+=`<div class="card"><b>${pend}</b> open task${pend==1?"":"s"}, <b class="over">${tk.filter(t=>t.overdue).length}</b> overdue.</div>`;
+ for(const k of["topic","task"])h+=`<div class="card"><h3>Today's ${k}</h3>${tp.filter(x=>x.kind===k).map(x=>`<div class="row"><span class="tag">${esc(x.time||"anytime")}</span><b class="grow">${esc(x.title)}</b>${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">Link</a>`:""}
+  ${TUTOR()?`<button class="b g" onclick="act(()=>api('topics/${x.id}','DELETE'),1)">✕</button>`:`<button class="b g" onclick="TAB='Chat';window.PRE='Doubt on ${k}: ${esc(x.title).replace(/'/g,"")}';show()">Ask doubt</button><button class="b g" onclick="TAB='Chat';window.PRE='Please explain ${k}: ${esc(x.title).replace(/'/g,"")}';show()">Request explanation</button>`}</div>`).join("")||`<span class="mut">Nothing published yet.</span>`}</div>`;
+ if(TUTOR())h+=`<div class="card"><h3>Publish for students</h3><div class="row"><select id="tk"><option value="topic">Topic</option><option value="task">Task</option></select><input id="tt" class="grow" placeholder="Title"><input id="tm" type="time"><input id="tl" class="grow" placeholder="Link (optional)"><input id="td" type="date" value="${today()}">
+  <button class="b" onclick="act(()=>api('topics','POST',{kind:v('tk'),title:v('tt'),time:v('tm'),link:v('tl'),day:v('td')}),1)">Publish</button></div></div>`;
+ return h};
+VIEWS.Profile=async()=>{const p=await api("profile"),f=p.profile;const pj=(f.projects||[]).concat([{}]);
+ const field=(k,l)=>`<div class="row"><label class="grow">${l}<br><input id="pf_${k}" style="width:100%" value="${esc(f[k])}"></label></div>`;
+ return `<h2>Profile</h2><div class="card"><p><b>${esc(p.name)}</b> · ${esc(p.email)} <span class="mut">(name and email are managed by your tutor)</span></p>
+ <div class="row"><label class="grow">LeetCode username<br><input id="lc" value="${esc(p.leetcode)}"></label>${p.leetcode?`<a target="_blank" rel="noopener" href="https://leetcode.com/u/${encodeURIComponent(p.leetcode)}">View LeetCode profile</a>`:""}</div>
+ ${field("langs","Programming languages")}${field("dsa","DSA")}${field("core","Core subjects")}${field("tech","Tech stacks")}${field("other","Other")}
+ <h3>Projects</h3>${pj.map((x,i)=>`<div class="row"><input id="pt${i}" placeholder="Title" value="${esc(x.title)}"><input id="pg${i}" class="grow" placeholder="GitHub URL" value="${esc(x.github)}"><textarea id="pi${i}" placeholder="Details">${esc(x.info)}</textarea></div>`).join("")}
+ <button class="b" onclick="saveProfile(${pj.length})">Save profile</button></div>
+ <div class="card"><h3>Resume</h3>${p.resume_file?`<a href="/api/files/${p.resume_file}" target="_blank">View current resume</a>`:`<span class="mut">None uploaded</span>`}<div class="row"><input type="file" id="rs" accept="application/pdf"><button class="b" onclick="upload('rs','resume')">Upload PDF</button></div></div>
+ <div class="card"><h3>Change password</h3><div class="row"><input id="op" type="password" placeholder="Current"><input id="np" type="password" placeholder="New (8+ chars)"><button class="b" onclick="act(async()=>{await api('password','POST',{old:v('op'),new:v('np')});alert('Password changed')})">Change</button><button class="b g" onclick="act(async()=>{await api('logout','POST',{});init()})">Sign out</button></div></div>`};
+window.saveProfile=n=>act(()=>{const projects=[];for(let i=0;i<n;i++){const t=v("pt"+i);if(t)projects.push({title:t,github:v("pg"+i),info:v("pi"+i)})}
+ return api("profile","PUT",{leetcode:v("lc"),profile:{langs:v("pf_langs"),dsa:v("pf_dsa"),core:v("pf_core"),tech:v("pf_tech"),other:v("pf_other"),projects}})},1);
+window.upload=(id,kind,course,after)=>{const f=document.getElementById(id).files[0];if(!f)return alert("Choose a PDF first");const r=new FileReader();
+ r.onload=()=>act(async()=>{const x=await api("upload","POST",{name:f.name,kind,course_id:course,data:r.result.split(",")[1]});if(after)await after(x.id,f.name)},1);r.readAsDataURL(f)};
+VIEWS.Students=async()=>{const s=await api("students");return `<h2>Students</h2><div class="card"><div class="row"><input id="sn" placeholder="Name"><input id="se" class="grow" placeholder="name@marquee.com"><button class="b" onclick="act(async()=>{const r=await api('students','POST',{name:v('sn'),email:v('se')});prompt('Initial password (copy it now, shown once):',r.password);show()})">Add student</button></div></div>
+ ${s.map(x=>`<div class="card"><div class="row"><b class="grow">${esc(x.name)}</b><span class="mut">${esc(x.email)}</span>${x.active?"":'<span class="tag">disabled</span>'}</div>
+ <div class="row"><button class="b g" onclick="viewStudent(${x.id})">Profile</button><button class="b g" onclick="act(async()=>{const r=await api('students/${x.id}/reset','POST',{});prompt('New password (shown once):',r.password)})">Reset password</button>
+ <button class="b g" onclick="act(()=>api('students/${x.id}/active','POST',{active:${x.active?0:1}}),1)">${x.active?"Disable":"Enable"}</button></div></div>`).join("")}<div id="sv"></div>`};
+window.viewStudent=id=>act(async()=>{const p=await api("students/"+id),f=p.profile;$("#sv").innerHTML=`<div class="card"><h3>${esc(p.name)}</h3><p>LeetCode: ${esc(p.leetcode)||"–"} ${p.resume_file?`· <a target="_blank" href="/api/files/${p.resume_file}">Resume</a>`:""}</p>
+ ${["langs","dsa","core","tech","other"].map(k=>`<p><b>${k}:</b> ${esc(f[k])}</p>`).join("")}${(f.projects||[]).map(x=>`<p><b>${esc(x.title)}</b> <a href="${esc(x.github)}" target="_blank" rel="noopener">${esc(x.github)}</a><br>${esc(x.info)}</p>`).join("")}</div>`;$("#sv").scrollIntoView()});
+VIEWS.Tasks=async()=>{const t=await api("tasks");const st=TUTOR()?await api("students"):[];
+ let h=`<h2>Tasks</h2><div class="card"><h3>${TUTOR()?"Assign a task":"Add your own task"}</h3><div class="row"><input id="nt" class="grow" placeholder="Title"><select id="ny"><option>LeetCode</option><option>Non-LeetCode Problem</option><option>Other</option></select><input id="nd" type="date" value="${today()}"><input id="nl" class="grow" placeholder="Link"></div>
+ <textarea id="ne" placeholder="Description"></textarea>${TUTOR()?`<div class="row">${st.map(s=>`<label><input type="checkbox" class="sx" value="${s.id}"> ${esc(s.name)}</label>`).join(" ")}<label><input type="checkbox" onchange="document.querySelectorAll('.sx').forEach(c=>c.checked=this.checked)"> All</label></div>`:""}
+ <button class="b" onclick="act(()=>api('tasks','POST',{title:v('nt'),type:v('ny'),deadline:v('nd'),link:v('nl'),descr:v('ne'),students:[...document.querySelectorAll('.sx:checked')].map(c=>+c.value)}),1)">Create</button></div>`;
+ const rev=t.filter(x=>x.status==="Review Requested");if(TUTOR()&&rev.length)h+=`<h3>Needs review (${rev.length})</h3>`+rev.map(taskRow).join("")+"<h3>All tasks</h3>";
+ return h+(t.filter(x=>!(TUTOR()&&x.status==="Review Requested")).map(taskRow).join("")||`<p class="mut">No tasks yet.</p>`)};
+const CATS=["Task","Topic to Learn","Meeting","Personal Task"];
+VIEWS.Calendar=async()=>{const ev=await api("events");const by={};ev.forEach(e=>(by[e.start.slice(0,10)]??=[]).push(e));
+ return `<h2>Calendar</h2><div class="card"><div class="row"><input id="et" class="grow" placeholder="Event title"><input id="es" type="datetime-local"><select id="ec">${CATS.map(c=>`<option>${c}</option>`).join("")}</select>
+ ${TUTOR()?`<label><input type="checkbox" id="ea"> Show to all students</label>`:""}<button class="b" onclick="act(()=>api('events','POST',{title:v('et'),start:v('es'),cat:v('ec'),all:document.getElementById('ea')?.checked}),1)">Add</button></div></div>`+
+ (Object.keys(by).sort().map(d=>`<h3>${d}</h3>`+by[d].map(e=>`<div class="card c-${e.cat.split(" ")[0]} row"><b class="grow">${esc(e.title)}</b><span class="tag">${esc(e.cat)}</span><span class="mut">${esc(e.start.slice(11))}</span>${e.user_id===ME.id?`<button class="b g" onclick="confirm('Delete?')&&act(()=>api('events/${e.id}','DELETE'),1)">✕</button>`:""}</div>`).join("")).join("")||`<p class="mut">No events.</p>`)};
+VIEWS.Notes=async()=>{const nb=await api("notes");const label={personal:"Personal",tutor:"With Tutor",custom:"Other"};
+ return `<h2>Notes</h2><div class="card"><div class="row"><input id="nn" placeholder="New notebook name"><select id="nc"><option value="personal">Personal</option><option value="tutor">With Tutor</option><option value="custom">Other</option></select><button class="b" onclick="act(()=>api('notes/notebook','POST',{name:v('nn'),category:v('nc')}),1)">Create notebook</button></div></div>`+
+ nb.map(n=>`<div class="card"><div class="row"><h3 class="grow">${esc(n.name)} <span class="tag">${label[n.category]}</span></h3><button class="b g" onclick="confirm('Delete notebook and its pages?')&&act(()=>api('notes/notebook/${n.id}','DELETE'),1)">Delete</button></div>
+ ${n.pages.map(p=>p.kind==="pdf"?`<div class="row"><b>📄 ${esc(p.title)}</b><a target="_blank" href="/api/files/${p.file_id}">Open PDF</a><button class="b g" onclick="act(()=>api('notes/page/${p.id}','DELETE'),1)">✕</button></div>`:
+ `<div class="card"><input id="pt${p.id}" value="${esc(p.title)}" style="width:100%;font-weight:700"><textarea id="pb${p.id}">${esc(p.body)}</textarea><button class="b g" onclick="act(()=>api('notes/page/${p.id}','PUT',{title:v('pt${p.id}'),body:v('pb${p.id}')}))">Save</button> <button class="b g" onclick="confirm('Delete page?')&&act(()=>api('notes/page/${p.id}','DELETE'),1)">Delete</button></div>`).join("")}
+ <div class="row"><button class="b g" onclick="act(()=>api('notes/page','POST',{notebook_id:${n.id},title:'New page'}),1)">+ Text page</button><input type="file" id="pf${n.id}" accept="application/pdf"><button class="b g" onclick="upload('pf${n.id}','note',null,(fid,nm)=>api('notes/page','POST',{notebook_id:${n.id},kind:'pdf',title:nm,file_id:fid}))">+ PDF page</button></div></div>`).join("")};
+VIEWS.Chat=async()=>{const cv=await api("chat/convs");window.CONV=window.CONV&&cv.find(c=>c.id===window.CONV)?window.CONV:cv[0].id;
+ return `<h2>Chat</h2><div class="row">${cv.map(c=>`<button class="b ${c.id===CONV?"":"g"}" onclick="CONV='${c.id}';show()">${esc(c.name)}</button>`).join("")}</div><div class="msgs" id="ms"></div><div class="row"><input id="cm" class="grow" placeholder="Message" value="${esc(window.PRE||"")}"><button class="b" id="cs">Send</button></div>`};
+AFTER.Chat=()=>{window.PRE="";let last=0;const ms=$("#ms");const pull=async()=>{try{const r=await api(`chat/${CONV}?after=${last}`);r.forEach(m=>{last=m.id;ms.insertAdjacentHTML("beforeend",`<div class="m ${m.sender===ME.id?"me":""}"><small>${esc(m.name)} · ${new Date(m.ts*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</small>${esc(m.body)}</div>`)});if(r.length)ms.scrollTop=ms.scrollHeight}catch{}};
+ const send=async()=>{const t=v("cm");if(!t.trim())return;$("#cm").value="";await act(()=>api("chat/"+CONV,"POST",{body:t}));pull()};$("#cs").onclick=send;$("#cm").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();send()}};pull();POLL=setInterval(pull,3000)};
+VIEWS.Material=async()=>{const d=await api("courses");const q=(window.MQ||"").toLowerCase();
+ return `<h2>Material</h2><div class="card"><div class="row"><input id="ms" class="grow" placeholder="Search courses and PDFs" value="${esc(window.MQ||"")}" oninput="window.MQ=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();show()}"><button class="b g" onclick="show()">Search</button></div>
+ <div class="row"><select id="mc">${d.courses.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><input type="file" id="mf" accept="application/pdf"><button class="b" onclick="upload('mf','material',+v('mc'))">Upload PDF</button></div>
+ ${TUTOR()?`<div class="row"><input id="cn" placeholder="New course"><button class="b g" onclick="act(()=>api('courses','POST',{name:v('cn')}),1)">Add course</button></div>`:""}</div>`+
+ d.courses.map(c=>{const fs=d.files.filter(f=>f.course_id===c.id&&(!q||(f.name+c.name).toLowerCase().includes(q)));return fs.length||!q?`<div class="card"><h3>${esc(c.name)}</h3>${fs.map(f=>`<div class="row"><a class="grow" target="_blank" href="/api/files/${f.id}">${esc(f.name)}</a><span class="mut">${esc(f.uploader)} · ${new Date(f.ts*1000).toLocaleDateString()}</span>${f.owner===ME.id||TUTOR()?`<button class="b g" onclick="confirm('Remove this file for everyone?')&&act(()=>api('files/${f.id}','DELETE'),1)">✕</button>`:""}</div>`).join("")||'<span class="mut">No PDFs yet</span>'}</div>`:""}).join("")};
+init();
+</script></body></html>
